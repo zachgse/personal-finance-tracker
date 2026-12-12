@@ -1,0 +1,273 @@
+{
+  "name": "Finance tracker workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {
+          "download": true
+        }
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        16,
+        -112
+      ],
+      "id": "a94228ee-9fe7-438e-85df-3428601b870f",
+      "name": "Telegram Trigger",
+      "webhookId": "1bf61e51-832f-4dfb-b022-805d5bc110cf",
+      "credentials": {
+        "telegramApi": {
+          "id": "ybQqyjwlyPM9Nf9J",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "image",
+        "operation": "analyze",
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-3.1-flash-lite",
+          "mode": "list",
+          "cachedResultName": "Gemini 3.1 Flash Lite"
+        },
+        "text": "Analyze the image thoroughly and respond ONLY with JSON, no markdown:\n{\n\"valid\": true|false,\n\"reason\":\"short explanation\",\n\"data\": {\n    \"type\":\"Expense\"|\"Saving\",\n     \"category\": if saving Salary,Allowance,Bonus,Investments,Others\n                          if expense Clothing,Food,Transportation,Entertainment,Games,Bills,Others,\n     \"amount\": \"number\",\n     \"description\":\"specific type of transaction\",\n     \"date\":Current date\n  }\n}",
+        "inputType": "binary",
+        "options": {
+          "maxOutputTokens": 2000
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        256,
+        -112
+      ],
+      "id": "d6c9099c-a0ca-42a1-994d-7c87afa2fcb4",
+      "name": "Analyze an image",
+      "retryOnFail": false,
+      "credentials": {
+        "googlePalmApi": {
+          "id": "J7j96EaaRHqiyuGI",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "⏳ Please wait! I'm analyzing and validating your image...",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        128,
+        -288
+      ],
+      "id": "980c62f9-e181-4773-8a48-0baa6ecfa3fb",
+      "name": "Send a text message1",
+      "webhookId": "8d286ef8-5f69-4989-bd4b-0086dd265155",
+      "credentials": {
+        "telegramApi": {
+          "id": "ybQqyjwlyPM9Nf9J",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $json.content?.parts?.[0]?.text ?? $json.text ?? JSON.stringify($json);\nconst cleaned = raw.replace(/```json|```/g, '').trim();\nlet parsed;\ntry { parsed = JSON.parse(cleaned); }\ncatch (e) { parsed = { valid: false, reason: 'Could not parse AI response' }; }\nreturn [{ json: parsed }];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        416,
+        -112
+      ],
+      "id": "0c839688-e3b2-4458-b46d-39f60624d57b",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "345893a0-2c3c-4a69-9b3e-df973007d246",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        560,
+        -112
+      ],
+      "id": "c70573e2-a6f5-4ba6-97e9-411e22eeafae",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "={{ $('Code in JavaScript').item.json.valid ? '✅ Processed successfully!' : '❌ Invalid image: ' + $('Code in JavaScript').item.json.reason }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        832,
+        -96
+      ],
+      "id": "c7508cf3-3e92-46d3-991e-65c6384b8e1e",
+      "name": "Send a text message",
+      "webhookId": "3091b884-137b-4a4c-841c-3bad9fcfc507",
+      "credentials": {
+        "telegramApi": {
+          "id": "ybQqyjwlyPM9Nf9J",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://zgse-financial-tracker.vercel.app/api/transactions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {}
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $('Code in JavaScript').item.json.data }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        688,
+        -304
+      ],
+      "id": "e547c50e-fe99-4410-9aea-9d769e714b89",
+      "name": "HTTP Request",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "WrFI6rZhmyt6FmQo",
+          "name": "Header Auth account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Analyze an image",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send a text message1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Analyze an image": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a text message1": {
+      "main": [
+        []
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "dc389991-e0b8-4372-8cd7-7ab4c5305be5",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "4dd1b2cf35530acfa366d78c418356ea256f6231eb76ee0c73003dda2fa84709"
+  },
+  "nodeGroups": [],
+  "id": "xOOgrU6RloLv6xSU",
+  "tags": []
+}
